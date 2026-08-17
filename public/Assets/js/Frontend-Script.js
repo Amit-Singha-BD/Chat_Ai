@@ -1,245 +1,675 @@
 document.addEventListener("DOMContentLoaded", () => {
-    /* --------------------------------------------------
-     1. Bootstrap Tooltips
-  -------------------------------------------------- */
-    const tooltipTriggerList = document.querySelectorAll(
-        '[data-bs-toggle="tooltip"]',
-    );
-    tooltipTriggerList.forEach((el) => new bootstrap.Tooltip(el));
+    // =========================================================
+    // DOM Elements
+    // =========================================================
 
-    /* --------------------------------------------------
-     2. Textarea Auto-Resize
-  -------------------------------------------------- */
-    const textarea = document.getElementById("chatTextarea");
+    const chatForm = document.getElementById("chatInputForm");
+    const chatTextarea = document.getElementById("chatTextarea");
     const sendBtn = document.getElementById("sendBtn");
-    const MAX_HEIGHT = 200;
+    const chatThread = document.getElementById("chatThread");
+    const chatThreadInner = document.getElementById("chatThreadInner");
+    const typingIndicator = document.getElementById("typingIndicator");
+    const emptyState = document.getElementById("emptyState");
+    const themeToggle = document.getElementById("themeToggle");
+    const conversationIdInput =
+        document.getElementById("conversation_id");
 
-    const autoResize = () => {
-        textarea.style.height = "auto";
-        const newHeight = Math.min(textarea.scrollHeight, MAX_HEIGHT);
-        textarea.style.height = `${newHeight}px`;
-    };
+    // =========================================================
+    // Basic Element Check
+    // =========================================================
 
-    const updateSendState = () => {
-        const hasText = textarea.value.trim().length > 0;
-        sendBtn.disabled = !hasText;
-    };
-
-    if (textarea) {
-        textarea.addEventListener("input", () => {
-            autoResize();
-            updateSendState();
-        });
-
-        // Enter to "send" (UI only) — Shift+Enter for newline
-        textarea.addEventListener("keydown", (e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                if (!sendBtn.disabled) {
-                    document.getElementById("chatInputForm").requestSubmit();
-                }
-            }
-        });
+    if (!chatForm || !chatTextarea || !sendBtn) {
+        console.error("Chat form elements were not found.");
+        return;
     }
 
-    /* --------------------------------------------------
-     3. Form Submit (UI only — no network / no storage)
-  -------------------------------------------------- */
-    // const chatInputForm = document.getElementById("chatInputForm");
-    // if (chatInputForm) {
-    //     chatInputForm.addEventListener("submit", (e) => {
-    //         e.preventDefault();
-    //         // Intentionally does nothing beyond UI feedback.
-    //         // Backend integration (Laravel) will hook in here.
-    //         triggerSendPulse();
-    //         textarea.value = "";
-    //         autoResize();
-    //         updateSendState();
-    //         textarea.focus();
-    //     });
-    // }
+    // Prevent multiple requests at the same time
+    let isSubmitting = false;
 
-    function triggerSendPulse() {
-        sendBtn.style.transform = "scale(0.9)";
-        window.setTimeout(() => {
-            sendBtn.style.transform = "";
-        }, 150);
-    }
+    // =========================================================
+    // Initial Setup
+    // =========================================================
 
-    /* --------------------------------------------------
-     4. Button Ripple Effect
-  -------------------------------------------------- */
-    const rippleTargets = document.querySelectorAll(
-        ".send-btn, .btn-new-chat, .suggestion-card",
-    );
+    scrollToBottom();
 
-    rippleTargets.forEach((btn) => {
-        btn.addEventListener("click", function (e) {
-            const rect = this.getBoundingClientRect();
-            const ripple = document.createElement("span");
-            const size = Math.max(rect.width, rect.height);
-            const x =
-                (e.clientX ?? rect.left + rect.width / 2) -
-                rect.left -
-                size / 2;
-            const y =
-                (e.clientY ?? rect.top + rect.height / 2) - rect.top - size / 2;
+    // =========================================================
+    // Textarea Input
+    // Auto Resize + Enable/Disable Send Button
+    // =========================================================
 
-            ripple.className = "ripple";
-            ripple.style.width = ripple.style.height = `${size}px`;
-            ripple.style.left = `${x}px`;
-            ripple.style.top = `${y}px`;
+    chatTextarea.addEventListener("input", function () {
+        this.style.height = "auto";
+        this.style.height = this.scrollHeight + "px";
 
-            this.style.position = this.style.position || "relative";
-            this.style.overflow = "hidden";
-            this.appendChild(ripple);
+        const hasMessage = this.value.trim().length > 0;
 
-            window.setTimeout(() => ripple.remove(), 550);
-        });
+        if (hasMessage && !isSubmitting) {
+            sendBtn.removeAttribute("disabled");
+        } else {
+            sendBtn.setAttribute("disabled", "true");
+        }
     });
 
-    /* --------------------------------------------------
-     5. Dark Mode UI Toggle (visual only)
-  -------------------------------------------------- */
-    const themeToggle = document.getElementById("themeToggle");
-    const rootHtml = document.documentElement;
+    // =========================================================
+    // Enter Key Submission
+    // Enter = Send
+    // Shift + Enter = New Line
+    // =========================================================
+
+    chatTextarea.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+
+            if (
+                chatTextarea.value.trim() !== "" &&
+                !isSubmitting
+            ) {
+                submitChatForm();
+            }
+        }
+    });
+
+    // =========================================================
+    // Form Submit
+    // =========================================================
+
+    chatForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+
+        if (isSubmitting) {
+            return;
+        }
+
+        submitChatForm();
+    });
+
+    // =========================================================
+    // Submit Chat Form
+    // =========================================================
+
+    function submitChatForm() {
+        const messageText = chatTextarea.value.trim();
+
+        // Do not submit empty message
+        if (!messageText) {
+            return;
+        }
+
+        // Prevent duplicate requests
+        if (isSubmitting) {
+            return;
+        }
+
+        isSubmitting = true;
+
+        // =====================================================
+        // IMPORTANT:
+        // Create FormData BEFORE clearing textarea.
+        //
+        // This was the main issue in your previous code.
+        // =====================================================
+
+        const formData = new FormData(chatForm);
+
+        // Explicitly make sure the actual message is included.
+        // This makes the request safer even if textarea state changes.
+        formData.set("message", messageText);
+
+        // Make sure conversation_id is included
+        if (conversationIdInput) {
+            formData.set(
+                "conversation_id",
+                conversationIdInput.value || ""
+            );
+        }
+
+        // Debug information
+        console.log("Sending chat message...");
+        console.log(
+            "Message:",
+            formData.get("message")
+        );
+        console.log(
+            "Conversation ID:",
+            formData.get("conversation_id")
+        );
+
+        // =====================================================
+        // Hide Empty State
+        // =====================================================
+
+        if (emptyState) {
+            emptyState.classList.add("d-none");
+            emptyState.style.display = "none";
+        }
+
+        // =====================================================
+        // Clear Textarea AFTER FormData Creation
+        // =====================================================
+
+        chatTextarea.value = "";
+        chatTextarea.style.height = "auto";
+
+        sendBtn.setAttribute("disabled", "true");
+
+        // =====================================================
+        // Show User Message Immediately
+        // =====================================================
+
+        const currentTime = new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+
+        const userMessageHTML = `
+            <article class="message message-user">
+                <div class="message-body">
+                    <div class="message-meta message-meta-right">
+                        <span class="message-time">
+                            ${currentTime}
+                        </span>
+
+                        <span class="message-author">
+                            You
+                        </span>
+                    </div>
+
+                    <div class="message-bubble">
+                        <p>${escapeHtml(messageText)}</p>
+                    </div>
+                </div>
+
+                <span class="avatar avatar-md avatar-user">
+                    <img
+                        src="https://i.pravatar.cc/64?img=13"
+                        alt="User"
+                    >
+                </span>
+            </article>
+        `;
+
+        if (chatThreadInner) {
+            const userMessageElement =
+                createElementFromHTML(userMessageHTML);
+
+            if (typingIndicator) {
+                chatThreadInner.insertBefore(
+                    userMessageElement,
+                    typingIndicator
+                );
+            } else {
+                chatThreadInner.appendChild(
+                    userMessageElement
+                );
+            }
+        }
+
+        // =====================================================
+        // Show Typing Indicator
+        // =====================================================
+
+        if (typingIndicator) {
+            typingIndicator.classList.remove("d-none");
+        }
+
+        scrollToBottom();
+
+        // =====================================================
+        // Send AJAX Request
+        // =====================================================
+
+        fetch(chatForm.action, {
+            method: "POST",
+
+            headers: {
+                "X-Requested-With": "XMLHttpRequest",
+                "Accept": "application/json",
+
+                "X-CSRF-TOKEN":
+                    getCsrfToken(),
+            },
+
+            body: formData,
+
+            credentials: "same-origin",
+        })
+            .then(async (response) => {
+                console.log(
+                    "Chat response status:",
+                    response.status
+                );
+
+                console.log(
+                    "Chat response redirected:",
+                    response.redirected
+                );
+
+                console.log(
+                    "Chat response URL:",
+                    response.url
+                );
+
+                // -------------------------------------------------
+                // Handle Redirect
+                // -------------------------------------------------
+
+                if (response.redirected) {
+                    throw new Error(
+                        `Request was redirected to ${response.url}. ` +
+                        `Expected a JSON response from chat.store.`
+                    );
+                }
+
+                // -------------------------------------------------
+                // Check Content Type
+                // -------------------------------------------------
+
+                const contentType =
+                    response.headers.get("content-type") || "";
+
+                if (
+                    !contentType.includes(
+                        "application/json"
+                    )
+                ) {
+                    const text =
+                        await response.text();
+
+                    console.error(
+                        "Unexpected server response:",
+                        text
+                    );
+
+                    throw new Error(
+                        "Server did not return JSON response."
+                    );
+                }
+
+                const data =
+                    await response.json();
+
+                // -------------------------------------------------
+                // HTTP Error
+                // -------------------------------------------------
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.message ||
+                            "Something went wrong while sending the message."
+                    );
+                }
+
+                return data;
+            })
+
+            // =====================================================
+            // Successful Response
+            // =====================================================
+
+            .then((data) => {
+                console.log(
+                    "Chat response data:",
+                    data
+                );
+
+                // Hide typing indicator
+                if (typingIndicator) {
+                    typingIndicator.classList.add(
+                        "d-none"
+                    );
+                }
+
+                // =================================================
+                // Check Backend Success
+                // =================================================
+
+                if (
+                    data.status !== "success" &&
+                    !data.reply
+                ) {
+                    throw new Error(
+                        data.message ||
+                            "The server did not return a valid response."
+                    );
+                }
+
+                // =================================================
+                // Update Conversation ID
+                // =================================================
+
+                if (
+                    data.conversation_id &&
+                    conversationIdInput
+                ) {
+                    const isNewConversation =
+                        !conversationIdInput.value;
+
+                    conversationIdInput.value =
+                        data.conversation_id;
+
+                    // Update URL only when a new conversation
+                    // was created.
+                    if (isNewConversation) {
+                        window.history.pushState(
+                            {},
+                            "",
+                            `/chat/${data.conversation_id}`
+                        );
+                    }
+                }
+
+                // =================================================
+                // Get AI Reply
+                // =================================================
+
+                const aiReply =
+                    data.reply ||
+                    data.message ||
+                    "I am processing your response.";
+
+                // =================================================
+                // Create AI Message
+                // =================================================
+
+                const aiMessageHTML = `
+                    <article class="message message-ai">
+
+                        <span
+                            class="avatar avatar-md avatar-ai"
+                            aria-hidden="true"
+                        >
+                            <svg
+                                width="18"
+                                height="18"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                            >
+                                <path
+                                    d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"
+                                    fill="white"
+                                />
+                            </svg>
+                        </span>
+
+                        <div class="message-body">
+
+                            <div class="message-meta">
+
+                                <span class="message-author">
+                                    Chat Ai
+                                </span>
+
+                                <span class="message-time">
+                                    ${new Date().toLocaleTimeString(
+                                        [],
+                                        {
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        }
+                                    )}
+                                </span>
+
+                            </div>
+
+                            <div class="message-bubble">
+                                <p>
+                                    ${escapeHtml(aiReply)}
+                                </p>
+                            </div>
+
+                            <div class="message-actions">
+
+                                <button
+                                    class="msg-action-btn"
+                                    type="button"
+                                    title="Copy"
+                                >
+                                    <i class="bi bi-copy"></i>
+                                </button>
+
+                                <button
+                                    class="msg-action-btn"
+                                    type="button"
+                                    title="Good response"
+                                >
+                                    <i class="bi bi-hand-thumbs-up"></i>
+                                </button>
+
+                                <button
+                                    class="msg-action-btn"
+                                    type="button"
+                                    title="Poor response"
+                                >
+                                    <i class="bi bi-hand-thumbs-down"></i>
+                                </button>
+
+                                <button
+                                    class="msg-action-btn"
+                                    type="button"
+                                    title="Regenerate"
+                                >
+                                    <i class="bi bi-arrow-repeat"></i>
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </article>
+                `;
+
+                if (chatThreadInner) {
+                    const aiMessageElement =
+                        createElementFromHTML(
+                            aiMessageHTML
+                        );
+
+                    if (typingIndicator) {
+                        chatThreadInner.insertBefore(
+                            aiMessageElement,
+                            typingIndicator
+                        );
+                    } else {
+                        chatThreadInner.appendChild(
+                            aiMessageElement
+                        );
+                    }
+                }
+
+                scrollToBottom();
+
+                // Re-enable input
+                isSubmitting = false;
+
+                if (
+                    chatTextarea.value.trim()
+                ) {
+                    sendBtn.removeAttribute(
+                        "disabled"
+                    );
+                }
+            })
+
+            // =====================================================
+            // Request Error
+            // =====================================================
+
+            .catch((error) => {
+                console.error(
+                    "Chat request failed:",
+                    error
+                );
+
+                if (typingIndicator) {
+                    typingIndicator.classList.add(
+                        "d-none"
+                    );
+                }
+
+                // Restore message in textarea
+                chatTextarea.value =
+                    messageText;
+
+                chatTextarea.style.height =
+                    "auto";
+
+                chatTextarea.style.height =
+                    chatTextarea.scrollHeight +
+                    "px";
+
+                sendBtn.removeAttribute(
+                    "disabled"
+                );
+
+                isSubmitting = false;
+
+                // Optional user-facing error
+                console.error(
+                    "Unable to send message. " +
+                    error.message
+                );
+            });
+    }
+
+    // =========================================================
+    // Theme Toggle
+    // =========================================================
 
     if (themeToggle) {
-        themeToggle.addEventListener("click", () => {
-            const isDark = rootHtml.getAttribute("data-theme") === "dark";
-            rootHtml.setAttribute("data-theme", isDark ? "light" : "dark");
+        const currentTheme =
+            localStorage.getItem("theme") ||
+            "light";
 
-            const icon = themeToggle.querySelector("i");
-            icon.classList.toggle("bi-moon-stars", isDark);
-            icon.classList.toggle("bi-sun", !isDark);
-        });
-    }
+        document.documentElement.setAttribute(
+            "data-bs-theme",
+            currentTheme
+        );
 
-    /* --------------------------------------------------
-     6. Conversation Item Selection (visual state only)
-  -------------------------------------------------- */
-    const conversationItems = document.querySelectorAll(".conversation-item");
-    const chatTitleText = document.getElementById("chatTitleText");
+        updateThemeIcon(currentTheme);
 
-    // conversationItems.forEach((item) => {
-    //     item.addEventListener("click", (e) => {
-    //         // Ignore clicks on the dropdown trigger itself
-    //         if (e.target.closest(".conv-menu-btn")) return;
-    //         e.preventDefault();
+        themeToggle.addEventListener(
+            "click",
+            () => {
+                const theme =
+                    document.documentElement.getAttribute(
+                        "data-bs-theme"
+                    ) || "light";
 
-    //         conversationItems.forEach((el) => {
-    //             el.classList.remove("active");
-    //             el.removeAttribute("aria-current");
-    //         });
-    //         item.classList.add("active");
-    //         item.setAttribute("aria-current", "true");
+                const newTheme =
+                    theme === "light"
+                        ? "dark"
+                        : "light";
 
-    //         const titleSpan = item.querySelector(".conversation-title");
-    //         if (titleSpan && chatTitleText) {
-    //             chatTitleText.textContent = titleSpan.textContent;
-    //         }
+                document.documentElement.setAttribute(
+                    "data-bs-theme",
+                    newTheme
+                );
 
-    //         // Close mobile offcanvas after selecting a conversation
-    //         const sidebarEl = document.getElementById("sidebar");
-    //         const offcanvasInstance =
-    //             bootstrap.Offcanvas.getInstance(sidebarEl);
-    //         if (offcanvasInstance && window.innerWidth < 992) {
-    //             offcanvasInstance.hide();
-    //         }
-    //     });
-    // });
+                localStorage.setItem(
+                    "theme",
+                    newTheme
+                );
 
-    /* --------------------------------------------------
-     7. Suggestion Cards -> Prefill Input (UI only)
-  -------------------------------------------------- */
-    const suggestionCards = document.querySelectorAll(".suggestion-card");
-    suggestionCards.forEach((card) => {
-        card.addEventListener("click", () => {
-            const title =
-                card.querySelector(".suggestion-title")?.textContent ?? "";
-            if (textarea) {
-                textarea.value = title;
-                autoResize();
-                updateSendState();
-                textarea.focus();
+                updateThemeIcon(newTheme);
             }
-        });
-    });
-
-    /* --------------------------------------------------
-     8. Copy Buttons (visual feedback only, no clipboard writes required)
-  -------------------------------------------------- */
-    const copyButtons = document.querySelectorAll(
-        '.code-copy-btn, .msg-action-btn[aria-label="Copy message"]',
-    );
-    copyButtons.forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const icon = btn.querySelector("i");
-            const originalClass = icon.className;
-            icon.className = "bi bi-check2";
-            window.setTimeout(() => {
-                icon.className = originalClass;
-            }, 1400);
-        });
-    });
-
-    /* --------------------------------------------------
-     9. Smooth Scroll to Bottom of Thread on Load
-  -------------------------------------------------- */
-    const chatThread = document.getElementById("chatThread");
-    if (chatThread) {
-        chatThread.scrollTo({
-            top: chatThread.scrollHeight,
-            behavior: "smooth",
-        });
+        );
     }
 
-    /* --------------------------------------------------
-     10. Sidebar Search Filter (client-side visual filter only)
-  -------------------------------------------------- */
-    const searchInput = document.getElementById("conversationSearch");
-    if (searchInput) {
-        searchInput.addEventListener("input", () => {
-            const query = searchInput.value.trim().toLowerCase();
-            conversationItems.forEach((item) => {
-                const title =
-                    item
-                        .querySelector(".conversation-title")
-                        ?.textContent.toLowerCase() ?? "";
-                const match = title.includes(query);
-                item.parentElement.style.display = match ? "" : "none";
-            });
-        });
+    // =========================================================
+    // Update Theme Icon
+    // =========================================================
+
+    function updateThemeIcon(theme) {
+        if (!themeToggle) {
+            return;
+        }
+
+        const icon =
+            themeToggle.querySelector("i");
+
+        if (!icon) {
+            return;
+        }
+
+        if (theme === "dark") {
+            icon.className =
+                "bi bi-sun";
+        } else {
+            icon.className =
+                "bi bi-moon-stars";
+        }
     }
 
-    /* --------------------------------------------------
-     11. New Chat Button — visual reset to Empty State
-     (Demonstration of UI-only state toggle; no data cleared)
-  -------------------------------------------------- */
-    const newChatBtn = document.getElementById("newChatBtn");
-    const emptyState = document.getElementById("emptyState");
+    // =========================================================
+    // Scroll Chat To Bottom
+    // =========================================================
 
-    if (newChatBtn && emptyState && chatThread) {
-        newChatBtn.addEventListener("click", () => {
-            const showingEmpty = !emptyState.classList.contains("d-none");
-            if (showingEmpty) return;
+    function scrollToBottom() {
+        if (!chatThread) {
+            return;
+        }
 
-            chatThread.classList.add("d-none");
-            document
-                .querySelector(".chat-input-area")
-                ?.classList.remove("d-none");
-            emptyState.classList.remove("d-none");
+        setTimeout(() => {
+            chatThread.scrollTop =
+                chatThread.scrollHeight;
+        }, 50);
+    }
 
-            conversationItems.forEach((el) => {
-                el.classList.remove("active");
-                el.removeAttribute("aria-current");
-            });
+    // =========================================================
+    // Get CSRF Token
+    // =========================================================
 
-            if (chatTitleText) chatTitleText.textContent = "New chat";
-        });
+    function getCsrfToken() {
+        const csrfMeta =
+            document.querySelector(
+                'meta[name="csrf-token"]'
+            );
+
+        if (!csrfMeta) {
+            console.error(
+                "CSRF token meta tag not found."
+            );
+
+            return "";
+        }
+
+        return csrfMeta.getAttribute("content") || "";
+    }
+
+    // =========================================================
+    // Escape HTML
+    // =========================================================
+
+    function escapeHtml(text) {
+        const map = {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;",
+        };
+
+        return String(text).replace(
+            /[&<>"']/g,
+            function (character) {
+                return map[character];
+            }
+        );
+    }
+
+    // =========================================================
+    // Convert HTML String To DOM Element
+    // =========================================================
+
+    function createElementFromHTML(
+        htmlString
+    ) {
+        const div =
+            document.createElement("div");
+
+        div.innerHTML =
+            htmlString.trim();
+
+        return div.firstElementChild;
     }
 });
-
-document
-.getElementById('conversation_id')
-.value = response.conversation_id;

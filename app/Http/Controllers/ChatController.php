@@ -50,40 +50,44 @@ class ChatController extends Controller {
                         ]);
                     }
 
-                    // Save User Message
                     $conversation->messages()->create([
                         'role' => Message::ROLE_USER,
                         'content' => $validated['message'],
                     ]);
 
-                    // Generate AI response
                     $reply = $this->geminiService->generateResponse($validated['message']);
 
-                    // Save AI Message
                     $conversation->messages()->create([
                         'role' => Message::ROLE_ASSISTANT,
                         'content' => $reply,
                     ]);
 
-                    $conversation->update(['last_message_at' => now(),]);
+                    $conversation->update(['last_message_at' => now()]);
 
                     return $conversation;
                 }
             );
 
-            return redirect()->route('chat.show', $conversation)
-                             ->with('success', 'Message sent successfully.');
+            $aiMessage = $conversation->messages()->where('role', Message::ROLE_ASSISTANT)->latest()->first();
+
+            return response()->json([
+                'status' => 'success',
+                'conversation_id' => $conversation->id,
+                'reply' => $aiMessage ? $aiMessage->content : 'No response',
+            ]);
 
         }
         catch(Exception $exception){
-            
             Log::error('Chat message failed.', [
                 'user_id' => Auth::id(),
                 'message' => $request->message,
                 'error'   => $exception->getMessage(),
             ]);
 
-            return back()->withInput()->with('error', 'Something went wrong. Please try again.');
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Something went wrong: ' . $exception->getMessage()
+            ], 500);
         }
     }
 }
