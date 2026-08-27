@@ -24,8 +24,7 @@ class AuthenticationController extends Controller {
 
             if(Auth::attempt($credentials, $remember)){
                 $request->session()->regenerate();
-                return "login successfuly!";
-                // return redirect()->route('unknown')->with("success", "Login successful.");
+                return redirect()->route('chat.index')->with("success", "Login successful.");
                 
             }
             return back()->withInput($request->only('email'))
@@ -77,5 +76,14 @@ class AuthenticationController extends Controller {
                              ->withInput($request->except('password', 'password_confirmation'))
                              ->with('error', 'Something went wrong. Please try again.');
         }
+    }
+
+    public function logout(Request $request){
+        Auth::logout();
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('chat.index')->with('success', 'You have been logged out successfully.');
     }
 }

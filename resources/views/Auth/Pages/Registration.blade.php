@@ -42,7 +42,7 @@
             <header class="auth-panel-header">
                 <p class="auth-eyebrow">Get started</p>
                 <h1 class="auth-heading">Create your account</h1>
-                <p class="auth-subtext">Already have an account? <a href="login.html">Log in</a></p>
+                <p class="auth-subtext">Already have an account? <a href="{{ route('login') }}">Log in</a></p>
             </header>
 
             <!-- Social auth (UI only) -->

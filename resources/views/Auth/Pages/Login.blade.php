@@ -46,7 +46,7 @@
             <header class="auth-panel-header">
                 <p class="auth-eyebrow">Welcome back</p>
                 <h1 class="auth-heading">Log in to your account</h1>
-                <p class="auth-subtext">New to Aurea? <a href="register.html">Create an account</a></p>
+                <p class="auth-subtext">New to Aurea? <a href="{{ route('register') }}">Create an account</a></p>
             </header>
 
             <!-- Social auth (UI only) -->

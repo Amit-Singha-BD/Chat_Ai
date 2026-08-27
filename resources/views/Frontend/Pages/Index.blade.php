@@ -19,15 +19,13 @@
                                 </div>
                             </div>
                             <span class="avatar avatar-md avatar-user">
-                                <img src="https://i.pravatar.cc/64?img=13" alt="User">
+                                <span class="avatar-initial">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
                             </span>
                         </article>
                     @else
                         <article class="message message-ai">
                             <span class="avatar avatar-md avatar-ai" aria-hidden="true">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                                    <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" fill="white" />
-                                </svg>
+                                <img src="{{ asset('Assets/logo/Logo.png') }}" alt="Chat AI Logo" class="logo">
                             </span>
                             <div class="message-body">
                                 <div class="message-meta">

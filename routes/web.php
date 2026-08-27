@@ -5,12 +5,17 @@ use App\Http\Controllers\ChatController;
 use Illuminate\Support\Facades\Route;
 
 // Authentication Routes
-Route::get('/login', [AuthenticationController::class, 'loginView'])->name('login.view');
-Route::post('/login', [AuthenticationController::class, 'login'])->name('login.submit');
-Route::get('/register', [AuthenticationController::class, 'registerView'])->name('register.view');
-Route::post('/register', [AuthenticationController::class, 'register'])->name('register.store');
+Route::middleware('guest')->controller(AuthenticationController::class)->group(function(){
+    Route::get('/login', 'loginView')->name('login');
+    Route::post('/login', 'login')->name('login.submit');
+    Route::get('/register', 'registerView')->name('register');
+    Route::post('/register', 'register')->name('register.store');
+});
+Route::post('/logout', [AuthenticationController::class, 'logout'])->name('logout');
 
 // Chat Routes
 Route::get('/', [ChatController::class, 'index'])->name('chat.index');
-Route::post('/chat', [ChatController::class, 'store'])->name('chat.store');
-Route::get('/chat/{conversation}', [ChatController::class, 'show'])->name('chat.show');
+Route::middleware('auth')->controller(ChatController::class)->name('chat.')->group(function(){
+    Route::post('/chat', 'store')->name('store');
+    Route::get('/chat/{conversation}', 'show')->name('show');
+});

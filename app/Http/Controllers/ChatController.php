@@ -72,6 +72,10 @@ class ChatController extends Controller {
 
             return response()->json([
                 'status' => 'success',
+                'conversation' => [
+                    'id'    => $conversation->id,
+                    'title' => $conversation->title,
+                ],
                 'conversation_id' => $conversation->id,
                 'reply' => $aiMessage ? $aiMessage->content : 'No response',
             ]);
